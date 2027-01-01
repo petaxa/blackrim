@@ -1,0 +1,63 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+fail() { echo "$*" >&2; exit 1; }
+usage() { fail "Usage: ./release patch|minor|major"; }
+[ "$#" -eq 1 ] || usage
+case "$1" in patch|minor|major) ;; *) usage ;; esac
+
+check_tree() {
+  [ "$(git branch --show-current)" = main ] || fail "main で実行してください"
+  status=$(git status --porcelain)
+  [ -z "$status" ] || fail "未コミットの変更があります。先にコミットしてください"
+  [ "$(git rev-parse HEAD)" = "$source" ] || fail "ビルド中に HEAD が変わりました"
+}
+
+source=$(git rev-parse HEAD)
+check_tree
+read -r current build < VERSION
+printf '%s\n' "$current $build" | grep -Exq '(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*) [1-9][0-9]*' || fail "Invalid VERSION"
+major=${current%%.*}
+minor=${current%.*}
+minor=${minor#*.}
+patch=${current##*.}
+case "$1" in
+  patch) version="$major.$minor.$((patch + 1))" ;;
+  minor) version="$major.$((minor + 1)).0" ;;
+  major) version="$((major + 1)).0.0" ;;
+esac
+build=$((build + 1))
+tag="v$version"
+name="Blackrim-$version-build$build-arm64.dmg"
+echo "Blackrim $current → $version (build $build)"
+
+git fetch origin main --tags
+git merge-base --is-ancestor FETCH_HEAD "$source" || fail "origin/main の変更を取り込んでください"
+previous=$(git tag --list 'v[0-9]*' --sort=-version:refname | head -1)
+[ "$previous" = "v$current" ] || fail "VERSION と最新タグ $previous が一致しません"
+git merge-base --is-ancestor "$previous" "$source" || fail "$previous が main の履歴にありません"
+git show "$previous:VERSION" | cmp -s - VERSION || fail "VERSION は release が更新します"
+[ "$(git rev-parse "$previous^{commit}")" != "$source" ] || fail "前回のリリース以降に変更がありません"
+[ ! -e "releases/$name" ] && [ ! -e "releases/$name.sha256" ] || fail "配布ファイルが既にあります"
+
+./build-app.sh --dmg "$version" "$build"
+(cd dist && shasum -a 256 -c "$name.sha256")
+check_tree
+mkdir -p releases
+cp "dist/$name" "dist/$name.sha256" releases/
+{
+  head -1 CHANGELOG.md
+  printf '\n## %s（ビルド %s）\n\n' "$version" "$build"
+  git log --no-merges --format='- %s (%h)' "$previous..$source"
+  tail -n +2 CHANGELOG.md
+} > dist/CHANGELOG.md
+cp dist/CHANGELOG.md CHANGELOG.md
+printf '%s %s\n' "$version" "$build" > VERSION
+
+set -- VERSION CHANGELOG.md "releases/$name" "releases/$name.sha256"
+git add -- "$@"
+git commit -m "Release Blackrim $version (build $build)" -- "$@"
+git tag -a "$tag" -m "Blackrim $version (build $build)" -m "Source: $source" -m "$(cat "releases/$name.sha256")"
+git push --atomic --no-follow-tags origin refs/heads/main "refs/tags/$tag" ||
+  fail "ローカルに作成済みです。原因を解消後に再送してください。git push --atomic --no-follow-tags origin refs/heads/main refs/tags/$tag"
+echo "Released $tag → releases/$name"

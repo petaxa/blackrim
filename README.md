@@ -18,35 +18,42 @@ Apple Silicon 搭載の macOS 14 以降が対象です。履歴の表示には `
 
 変更後に `swift test` を実行し、`./build-app.sh && open dist/Blackrim.app` で実際の操作を確認します。このビルドには「開発版」と表示されます。変更したファイルを選んで Git にコミットします。
 
-### 2. 配布する版を決める
+### 2. main でリリースする
 
-[VERSION](VERSION) の 1 行にバージョンとビルド番号を空白区切りで記録します。配布ごとに両方を増やします。例えば `0.1.2 3` の次が不具合修正なら `0.1.3 4`、機能追加なら `0.2.0 4` です。[更新履歴](CHANGELOG.md) の先頭に同じ番号の見出しと変更点を追加します。
+変更をコミットしたら、次のいずれか 1 つを実行します。例は `0.1.2`（ビルド 3）からの更新です。
+
+| コマンド | 用途 | 次のバージョン |
+| --- | --- | --- |
+| `./release patch` | 不具合修正 | 0.1.3 |
+| `./release minor` | 機能追加 | 0.2.0 |
+| `./release major` | 互換性を変える更新 | 1.0.0 |
+
+どの場合もビルド番号は 4 になります。[VERSION](VERSION) と [更新履歴](CHANGELOG.md) は自動更新されます。更新履歴には前回のタグ以降のコミット件名が使われます。
+
+### 3. 配布物と push を確認する
+
+`./release` は順に以下を実行します。
+
+1. 作業ツリーがクリーンで、最新タグと VERSION が一致し、ローカルの main が origin/main を含むことを確認します。
+2. コミット済みのソースからテストと Apple Silicon 版のビルドを実行し、署名と DMG、SHA-256 を検証します。
+3. VERSION、CHANGELOG.md、`releases/` 内の新しい DMG と `.dmg.sha256` の 4 ファイルをまとめてコミットし、SHA-256 とソースのコミット ID を注釈付きタグに記録します。
+4. 未送信の変更を含む main と今回のタグを origin に一括 push します。以前のタグは送りません。
+
+成功したら、GitHub の該当タグの `releases/` から DMG と対応するチェックサムをダウンロードできます。`dist/` は手元のビルド用です。`./build-app.sh --dmg` 単独ではコミット、タグ作成、送信は行いません。
+
+push が失敗してローカルにタグが残った場合は、原因を解消してから表示されたコマンドで再送します。次は v0.1.3 の例です。リリースコマンドの再実行や強制 push は不要です。
 
 ```sh
-git add VERSION CHANGELOG.md
-git diff --cached
-git commit -m "Release Blackrim 0.1.3"
-git status --short
+git push --atomic --no-follow-tags origin refs/heads/main refs/tags/v0.1.3
 ```
-
-### 3. テスト済みの DMG とローカル Git タグを作る
-
-```sh
-./build-app.sh --dmg
-open dist
-```
-
-未コミットの変更、番号の重複・逆行、更新履歴の記載漏れがある場合は停止します。コミット済みのソースを一時フォルダに展開し、テスト、Apple Silicon 版のビルド、署名確認、DMG 検証を順に実行します。成功すると `v0.1.3` のような注釈付きタグにコミットと DMG の SHA-256 が紐づきます。リモートへの送信は行いません。
-
-`dist` は Git 管理外です。最後に表示された DMG と同名の `.dmg.sha256` をセットで保存します。再配布には保存したファイルを使い、修正があれば新しい版を作ります。以前の DMG も切り戻し用に残しておきます。
 
 ### 4. 仕事用 Mac で確認して置き換える
 
-自動更新はありません。会社で許可された方法で 2 ファイルを転送し、同じフォルダに置きます。以下は 0.1.2 の例です。転送したファイル名に合わせてください。
+自動更新はありません。会社で許可された方法で 2 ファイルを転送し、同じフォルダに置きます。以下は 0.1.3 の例です。転送したファイル名に合わせてください。
 
 ```sh
 cd ~/Downloads
-shasum -a 256 -c Blackrim-0.1.2-build3-arm64.dmg.sha256
+shasum -a 256 -c Blackrim-0.1.3-build4-arm64.dmg.sha256
 ```
 
 1. `OK` が出たら次に進みます。一致しない場合は更新を中止し、元のファイルを再確認します。
@@ -56,11 +63,12 @@ shasum -a 256 -c Blackrim-0.1.2-build3-arm64.dmg.sha256
 
 ### 5. 配布元のコードを確認する
 
-0.1.2 以降は「Blackrim」→「バージョン」にコミットの先頭 12 桁が表示されます。「バージョン情報をコピー」で完全なコミット ID も取得できます。開発用 Mac で次の結果と照合できます。
+0.1.2 以降は「Blackrim」→「バージョン」にコミットの先頭 12 桁が表示されます。「バージョン情報をコピー」で完全なコミット ID も取得できます。0.1.2 はタグのコミット、以後の `./release` で作った版は配布物を追加する直前の親コミットがアプリの表示と一致します。
 
 ```sh
-git show --no-patch v0.1.2
-git log --oneline v0.1.1..v0.1.2
+git show --no-patch v0.1.3
+git rev-parse v0.1.3^
+git log --oneline v0.1.2..v0.1.3
 ```
 
 ## ソースから直接インストールする
@@ -104,7 +112,7 @@ macOS 14 以降で、Xcode または Command Line Tools の Git と Swift を使
 
 ## 開発
 
-`swift run Blackrim /absolute/path/to/repo` でリポジトリを指定して起動できます。テストは `swift test` で実行します。アプリアイコンを確認するには `./build-app.sh` でビルドした `dist/Blackrim.app` を開いてください。
+`swift run Blackrim /absolute/path/to/repo` でリポジトリを指定して起動できます。アプリのテストは `swift test`、一時リポジトリでのリリース手順のテストは `sh Tests/release.sh` で実行します。アプリアイコンを確認するには `./build-app.sh` でビルドした `dist/Blackrim.app` を開いてください。
 
 ## 操作
 

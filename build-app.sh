@@ -4,15 +4,23 @@ cd "$(dirname "$0")"
 fail() { echo "$*" >&2; exit 1; }
 
 case "${1:-}" in
-  --dmg) dmg=true; set -- --arch arm64 ;;
-  "") dmg=false; set -- ;;
-  *) fail "Usage: $0 [--dmg]" ;;
+  --dmg) dmg=true; shift ;;
+  "") dmg=false ;;
+  *) fail "Usage: $0 [--dmg [version build]]" ;;
 esac
 
-grep -Exq '(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*) [1-9][0-9]*' VERSION ||
+if [ "$#" -eq 0 ]; then
+  read -r version build < VERSION
+  [ "$(cat VERSION)" = "$version $build" ] || fail "VERSION は 1 行で指定してください"
+elif "$dmg" && [ "$#" -eq 2 ]; then
+  version=$1
+  build=$2
+else
+  fail "Usage: $0 [--dmg [version build]]"
+fi
+case "$version:$build" in *[!0-9.:]*) fail "Invalid version or build" ;; esac
+printf '%s\n' "$version $build" | grep -Exq '(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*) [1-9][0-9]*' ||
   fail "VERSION は「0.1.2 3」の形式で指定してください"
-read -r version build < VERSION
-[ "$(cat VERSION)" = "$version $build" ] || fail "VERSION は 1 行で指定してください"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 root=$PWD
@@ -21,20 +29,12 @@ if "$dmg"; then
   status=$(git status --porcelain --untracked-files=normal)
   [ -z "$status" ] || fail "未コミットの変更があります。配布前にコミットしてください。"
   revision=$(git rev-parse HEAD)
-  tag="v$version"
-  previous=$(git tag --list 'v[0-9]*' --sort=-version:refname | head -1)
-  if [ -n "$previous" ]; then
-    latest=$(printf '%s\n' "$previous" "$tag" | sort -V | tail -1)
-    [ "$tag" != "$previous" ] && [ "$latest" = "$tag" ] || fail "$previous より新しい版を指定してください"
-    old=$(git show "$previous:VERSION")
-    [ "$build" -gt "${old##* }" ] || fail "ビルド番号を増やしてください"
-  fi
-  grep -Fxq "## ${version}（ビルド ${build}）" CHANGELOG.md || fail "CHANGELOG.md に今回の変更を記載してください"
+  set -- --arch arm64
   name="Blackrim-$version-build$build-arm64.dmg"
   [ ! -e "dist/$name" ] || fail "dist/$name は既に存在します"
   # Build exactly the tracked source at this revision, isolated from local caches and edits.
   mkdir "$tmp/source"
-  git archive -o "$tmp/source.tar" "$revision"
+  git archive -o "$tmp/source.tar" "$revision" -- Package.swift Sources Tests Assets
   tar -xf "$tmp/source.tar" -C "$tmp/source"
   cd "$tmp/source"
   swift test
@@ -79,8 +79,7 @@ if "$dmg"; then
   hdiutil verify "$tmp/Blackrim.dmg"
   mv "$tmp/Blackrim.dmg" "$tmp/$name"
   checksum=$(cd "$tmp" && shasum -a 256 "$name")
-  git tag -a "$tag" "$revision" -m "Blackrim $version (build $build)" -m "$checksum"
   mv "$tmp/$name" "dist/$name"
   printf '%s\n' "$checksum" > "dist/$name.sha256"
-  echo "Created dist/$name ($tag, $revision)"
+  echo "Created dist/$name ($revision)"
 fi
