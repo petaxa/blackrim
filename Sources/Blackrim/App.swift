@@ -115,12 +115,17 @@ import UniformTypeIdentifiers
 
 @main struct BlackrimApp: App {
   @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+  private var revision: String? {
+    guard let value = Bundle.main.infoDictionary?["BlackrimRevision"] as? String,
+      value != "development" else { return nil }
+    return value
+  }
   private var versionLabel: String {
     let info = Bundle.main.infoDictionary
     guard let version = info?["CFBundleShortVersionString"] as? String,
       let build = info?["CFBundleVersion"] as? String
     else { return "開発版" }
-    return "\(version)（ビルド \(build)）"
+    return "\(version)（ビルド \(build)）" + (revision == nil ? " 開発版" : "")
   }
 
   var body: some Scene {
@@ -134,10 +139,14 @@ import UniformTypeIdentifiers
             NSApp.orderFrontStandardAboutPanel(nil)
           }
           Menu("バージョン \(versionLabel)") {
+            if let revision {
+              Text("コミット \(revision.prefix(12))")
+            }
             Button("バージョン情報をコピー") {
               let pasteboard = NSPasteboard.general
               pasteboard.clearContents()
-              pasteboard.setString("Blackrim \(versionLabel)", forType: .string)
+              let suffix = revision.map { " · \($0)" } ?? ""
+              pasteboard.setString("Blackrim \(versionLabel)\(suffix)", forType: .string)
             }
             Button("起動中の Blackrim を Finder に表示") {
               NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
