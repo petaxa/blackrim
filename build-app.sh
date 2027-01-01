@@ -29,7 +29,7 @@ if "$dmg"; then
     old=$(git show "$previous:VERSION")
     [ "$build" -gt "${old##* }" ] || fail "ビルド番号を増やしてください"
   fi
-  grep -Fxq "## $version（ビルド $build）" CHANGELOG.md || fail "CHANGELOG.md に今回の変更を記載してください"
+  grep -Fxq "## ${version}（ビルド ${build}）" CHANGELOG.md || fail "CHANGELOG.md に今回の変更を記載してください"
   name="Blackrim-$version-build$build-arm64.dmg"
   [ ! -e "dist/$name" ] || fail "dist/$name は既に存在します"
   # Build exactly the tracked source at this revision, isolated from local caches and edits.
