@@ -107,12 +107,44 @@ import UniformTypeIdentifiers
   }
 }
 
+@MainActor final class AppDelegate: NSObject, NSApplicationDelegate {
+  func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+    true
+  }
+}
+
 @main struct BlackrimApp: App {
+  @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+  private var versionLabel: String {
+    let info = Bundle.main.infoDictionary
+    guard let version = info?["CFBundleShortVersionString"] as? String,
+      let build = info?["CFBundleVersion"] as? String
+    else { return "開発版" }
+    return "\(version)（ビルド \(build)）"
+  }
+
   var body: some Scene {
     WindowGroup {
       Browser()
         .frame(minWidth: 780, minHeight: 460)
     }.windowStyle(.hiddenTitleBar).defaultSize(width: 1260, height: 800)
+      .commands {
+        CommandGroup(replacing: .appInfo) {
+          Button("Blackrim について") {
+            NSApp.orderFrontStandardAboutPanel(nil)
+          }
+          Menu("バージョン \(versionLabel)") {
+            Button("バージョン情報をコピー") {
+              let pasteboard = NSPasteboard.general
+              pasteboard.clearContents()
+              pasteboard.setString("Blackrim \(versionLabel)", forType: .string)
+            }
+            Button("起動中の Blackrim を Finder に表示") {
+              NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
+            }
+          }
+        }
+      }
   }
 }
 struct Browser: View {
@@ -133,7 +165,11 @@ struct Browser: View {
       }
       if s.url == nil {
         ContentUnavailableView {
-          Label("Blackrim", systemImage: "point.3.connected.trianglepath.dotted")
+          VStack(spacing: 4) {
+            Image(nsImage: NSApp.applicationIconImage)
+              .resizable().frame(width: 96, height: 96).accessibilityHidden(true)
+            Text("Blackrim")
+          }
         } description: {
           Text("ローカルの Git リポジトリを選択してください")
         } actions: {

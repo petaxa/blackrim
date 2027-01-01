@@ -2,17 +2,79 @@
 
 macOS 14 以降向けの読み取り専用 Git グラフビューア。SwiftUI と AppKit を使用。外部の Swift パッケージには依存しません。
 
-## 起動
+## 仕事用の Mac にインストールする
 
-Git と Swift が使える環境で次のコマンドを実行します。動作確認環境は Apple Silicon、Swift 6.4.2 です。
+Apple Silicon 搭載の macOS 14 以降が対象です。履歴の表示には `/usr/bin/git` が必要です。移行先で Blackrim をビルドする必要はありません。
+
+1. 会社で許可された方法で Blackrim の DMG を Mac に転送します。
+2. DMG を開き、黒縁眼鏡の `Blackrim.app` を同じウインドウの `Applications` にドラッグします。
+3. Finder でディスク「Blackrim」を取り出し、「アプリケーション」から Blackrim を開いてリポジトリを選びます。
+
+この DMG に入っているアプリはアドホック署名で、Apple の公証を受けていません。起動が制限される場合は社内の IT 担当者に確認してください。Git が使えるかは `/usr/bin/git --version` で確認できます。
+
+## バージョンの確認と更新
+
+Blackrim を起動して、メニューバーの「Blackrim」→「Blackrim について」を開きます。起動時にフォルダ選択画面が出たら、Esc で閉じてから確認できます。0.1.1 以降は「Blackrim」メニューにもバージョンとビルド番号が表示され、そこから番号をコピーしたり、起動中のアプリを Finder で表示したりできます。
+
+自動更新はありません。新しい DMG を入手したら、次の手順で更新します。
+
+1. DMG 名の番号と起動中の版を比べます。例えば `Blackrim-0.1.1-build2-arm64.dmg` は 0.1.1（ビルド 2）です。バージョンが同じ場合はビルド番号の大きい方が新しい版です。
+2. ⌘Q で Blackrim を終了します。新しい DMG を開き、`Blackrim.app` を今使っているアプリと同じフォルダにドラッグして「置き換える」を選びます。`~/Applications` に入れている場合はそのフォルダを開いてコピーします。
+3. DMG を取り出し、置き換えたアプリを起動します。「Blackrim」メニューの番号が DMG 名と一致すれば更新完了です。
+
+## 開発用の Mac で DMG を作る
+
+新しい版を配布する前に `build-app.sh` 冒頭の `version` を更新し、`build` を増やします。同じバージョンで修正版を再配布する場合も `build` を増やしてください。この 2 つの値がアプリの表示と DMG 名に反映されます。
+
+リポジトリのルートで次を実行します。転送するのは最後に `Created` と表示された DMG だけです。
 
 ```sh
-./build-app.sh
-open dist/Blackrim.app
-swift test
+./build-app.sh --dmg
+open dist
 ```
 
-開発中は `swift run Blackrim /absolute/path/to/repo` でも起動できます。生成するアプリはローカル用のアドホック署名です。
+## ソースから直接インストールする
+
+macOS 14 以降で、Xcode または Command Line Tools の Git と Swift を使います。未導入の場合はターミナルで `xcode-select --install` を実行し、インストール完了後に進んでください。動作確認環境は Apple Silicon、Swift 6.4.2 です。
+
+1. ターミナルでこのリポジトリのルートに移動し、次を実行します。
+
+   ```sh
+   ./build-app.sh
+   open -R dist/Blackrim.app
+   ```
+
+2. Finder で選択された `Blackrim.app` を「アプリケーション」にコピーします。自分だけで使う場合は `~/Applications` にも置けます。
+
+   ターミナルからコピーする場合は、リポジトリのルートで次のどちらかを実行します。
+
+   **全ユーザー用**
+
+   ```sh
+   ditto dist/Blackrim.app /Applications/Blackrim.app
+   ```
+
+   **自分専用**
+
+   ```sh
+   mkdir -p ~/Applications
+   ditto dist/Blackrim.app ~/Applications/Blackrim.app
+   ```
+
+3. コピー先の Blackrim を起動し、作業中の Git リポジトリのフォルダを選びます。選択をキャンセルした場合は ⌘O で再度選べます。
+
+ローカルで使うためのアドホック署名版です。GitHub の PR を照会する場合のみ、別途 GitHub CLI をインストールし、`gh auth login` で認証してください。
+
+**更新** は ⌘Q で終了してから、上の手順で再ビルドし、コピー先のアプリを置き換えます。**アンインストール** は終了後にコピー先のアプリをゴミ箱に移します。リポジトリはそのまま残ります。
+
+## ウインドウと終了
+
+- 赤い閉じるボタンまたは ⌘W で現在のウインドウを閉じます。最後のウインドウを閉じると Blackrim も終了します。
+- ⌘Q ですべてのウインドウを閉じて終了します。手元に残しておきたい場合は ⌘H で隠せます。
+
+## 開発
+
+`swift run Blackrim /absolute/path/to/repo` でリポジトリを指定して起動できます。テストは `swift test` で実行します。アプリアイコンを確認するには `./build-app.sh` でビルドした `dist/Blackrim.app` を開いてください。
 
 ## 操作
 
